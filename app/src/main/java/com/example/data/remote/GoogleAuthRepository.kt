@@ -220,7 +220,14 @@ class GoogleAuthRepository(
     }
 
     private fun resolveDefaultWebClientId(): String? {
-        return runCatching { appContext.getString(R.string.default_web_client_id) }
+        val resourceId = appContext.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            appContext.packageName
+        )
+        if (resourceId == 0) return null
+
+        return runCatching { appContext.getString(resourceId) }
             .getOrNull()
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
