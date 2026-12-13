@@ -1,0 +1,616 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ──────────────── Global Security Helpers ────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string &&
+             id.size() >= 5 &&
+             id.size() <= 128 &&
+             id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isSignedInAndVerified() {
+      return request.auth != null &&
+             request.auth.token.email is string &&
+             request.auth.token.email_verified == true;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isSuperAdmin() {
+      return isSignedInAndVerified() && authEmailLower() == 'wfund66@gmail.com';
+    }
+
+    function isInvitedActiveAdmin() {
+      return isSignedInAndVerified() &&
+             exists(/databases/$(database)/documents/admins/$(authEmailLower())) &&
+             get(/databases/$(database)/documents/admins/$(authEmailLower())).data.active == true;
+    }
+
+    function isAuthorizedAdmin() {
+      return isSuperAdmin() || isInvitedActiveAdmin();
+    }
+
+    function isMigrationApproved() {
+      return exists(/databases/$(database)/documents/funds/main_committee/meta/migration_state) &&
+             get(/databases/$(database)/documents/funds/main_committee/meta/migration_state).data.migrationApproved == true &&
+             get(/databases/$(database)/documents/funds/main_committee/meta/migration_state).data.approvedByEmail == 'wfund66@gmail.com';
+    }
+
+    function hasTrustedAuthorizedEmails(fundId, emails) {
+      return isSuperAdmin() ||
+             (exists(/databases/$(database)/documents/funds/$(fundId)) &&
+              emails == get(/databases/$(database)/documents/funds/$(fundId)).data.authorizedEmails);
+    }
+
+    function isValidAuthorizedEmails(emails) {
+      return emails is list &&
+             emails.size() >= 1 &&
+             emails.size() <= 25 &&
+             'wfund66@gmail.com' in emails &&
+             emails[0] is string &&
+             emails[0].size() <= 128;
+    }
+
+    function hasValidAuditTimestampsForCreate(data) {
+      return data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time &&
+             data.updatedByEmail is string &&
+             data.updatedByEmail.size() >= 5 &&
+             data.updatedByEmail.size() <= 128 &&
+             data.updatedByEmail.lower() == authEmailLower();
+    }
+
+    function hasValidAuditTimestampsForUpdate(data) {
+      return data.createdAt == existing().createdAt &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time &&
+             data.updatedByEmail is string &&
+             data.updatedByEmail.size() >= 5 &&
+             data.updatedByEmail.size() <= 128 &&
+             data.updatedByEmail.lower() == authEmailLower();
+    }
+
+    function canListFundDoc() {
+      return isSuperAdmin() ||
+             (isInvitedActiveAdmin() &&
+              authEmailLower() in resource.data.authorizedEmails);
+    }
+
+    // ──────────────── 1. User Profiles ────────────────
+    function isValidUserProfile(data, userId) {
+      return data.uid is string &&
+             data.uid == userId &&
+             data.email is string &&
+             data.email.size() >= 5 &&
+             data.email.size() <= 128 &&
+             data.email.lower() == authEmailLower() &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120));
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedInAndVerified() && request.auth.uid == userId && isValidId(userId);
+
+      allow create: if isSignedInAndVerified() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isSignedInAndVerified() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']);
+
+      allow delete: if isSignedInAndVerified() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ──────────────── 2. Co-Admin Registry (Super Admin Only) ────────────────
+    function isValidAdminEntry(data, emailKey) {
+      return data.email is string &&
+             data.email == emailKey &&
+             data.email != 'wfund66@gmail.com' &&
+             data.displayName is string &&
+             data.displayName.size() <= 100 &&
+             data.role == 'admin' &&
+             data.active is bool &&
+             data.addedByEmail == 'wfund66@gmail.com';
+    }
+
+    match /admins/{emailKey} {
+      // An authenticated user may read only their own allowlist record; Super Admin can read/list all
+      allow get: if isSuperAdmin() || (isSignedInAndVerified() && authEmailLower() == emailKey);
+      allow list: if isSuperAdmin();
+
+      allow create: if isSuperAdmin() &&
+                       isValidEmailDocId(emailKey) &&
+                       incoming().keys().hasAll(['email', 'displayName', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'displayName', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidAdminEntry(incoming(), emailKey);
+
+      allow update: if isSuperAdmin() &&
+                       isValidEmailDocId(emailKey) &&
+                       incoming().email == existing().email &&
+                       incoming().addedByEmail == existing().addedByEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp &&
+                       incoming().updatedAt <= request.time &&
+                       isValidAdminEntry(incoming(), emailKey) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'updatedAt']);
+
+      allow delete: if isSuperAdmin() && isValidEmailDocId(emailKey);
+    }
+
+    // ──────────────── 3. Shared Committee Fund Workspace ────────────────
+    function isValidMigrationState(data) {
+      return data.migrationApproved is bool &&
+             data.approvedByEmail is string &&
+             data.approvedByEmail == 'wfund66@gmail.com' &&
+             data.expectedSuperAdminEmail is string &&
+             data.expectedSuperAdminEmail == 'wfund66@gmail.com' &&
+             data.approvalSource is string &&
+             data.approvalSource.size() >= 1 &&
+             data.approvalSource.size() <= 64 &&
+             data.schemaVersion is int &&
+             data.schemaVersion >= 1 &&
+             data.reconciledAtMillis is int &&
+             data.reconciledAtMillis >= 0;
+    }
+
+    function isValidFundMetadata(data) {
+      return data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 120 &&
+             data.superAdminEmail == 'wfund66@gmail.com' &&
+             isValidAuthorizedEmails(data.authorizedEmails) &&
+             data.localSeedCompleted is bool;
+    }
+
+    function isValidTreasury(data) {
+      return data.cashBalance is int &&
+             data.cashBalance >= 0 &&
+             data.bankBalance is int &&
+             data.bankBalance >= 0 &&
+             data.initialized is bool &&
+             isValidAuthorizedEmails(data.authorizedEmails);
+    }
+
+    function isValidMember(data) {
+      return data.roomId is int &&
+             data.roomId > 0 &&
+             data.fullName is string &&
+             data.fullName.size() >= 1 &&
+             data.fullName.size() <= 120 &&
+             data.phoneNumber is string &&
+             data.phoneNumber.size() <= 40 &&
+             (!('cnic' in data) || (data.cnic is string && data.cnic.size() <= 40)) &&
+             data.joiningDateMillis is int &&
+             data.monthlyContribution is int &&
+             data.monthlyContribution >= 0 &&
+             data.active is bool &&
+             data.hasDocumentScan is bool &&
+             (!('scanKey' in data) || (data.scanKey is string && data.scanKey.size() <= 80)) &&
+             (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+             (!('exitDateMillis' in data) || data.exitDateMillis is int) &&
+             (!('dueFromMonth' in data) || (data.dueFromMonth is string && data.dueFromMonth.size() <= 16)) &&
+             isValidAuthorizedEmails(data.authorizedEmails);
+    }
+
+    function isValidContributionRate(data) {
+      return data.roomId is int &&
+             data.roomId > 0 &&
+             data.effectiveFromMonth is string &&
+             data.effectiveFromMonth.size() >= 4 &&
+             data.effectiveFromMonth.size() <= 16 &&
+             data.amount is int &&
+             data.amount >= 0 &&
+             data.rateCreatedAtMillis is int &&
+             isValidAuthorizedEmails(data.authorizedEmails);
+    }
+
+    function isValidContribution(data) {
+      return data.roomId is int &&
+             data.roomId > 0 &&
+             data.memberId is int &&
+             data.memberId > 0 &&
+             data.yearMonth is string &&
+             data.yearMonth.size() >= 4 &&
+             data.yearMonth.size() <= 16 &&
+             data.amountDue is int &&
+             data.amountDue >= 0 &&
+             data.amountPaid is int &&
+             data.amountPaid >= 0 &&
+             (!('paymentDateMillis' in data) || data.paymentDateMillis is int) &&
+             data.paymentMethod is string &&
+             data.paymentMethod.size() >= 1 &&
+             data.paymentMethod.size() <= 32 &&
+             data.status is string &&
+             data.status.size() >= 1 &&
+             data.status.size() <= 32 &&
+             (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+             data.settled is bool &&
+             isValidAuthorizedEmails(data.authorizedEmails);
+    }
+
+    function isValidLoan(data) {
+      return data.roomId is int &&
+             data.roomId > 0 &&
+             data.memberId is int &&
+             data.memberId > 0 &&
+             data.loanAmount is int &&
+             data.loanAmount >= 0 &&
+             data.loanDateMillis is int &&
+             (!('loanReason' in data) || (data.loanReason is string && data.loanReason.size() <= 300)) &&
+             data.monthlyInstallment is int &&
+             data.monthlyInstallment >= 0 &&
+             data.repaymentDurationMonths is int &&
+             data.repaymentDurationMonths >= 0 &&
+             data.paymentMethod is string &&
+             data.paymentMethod.size() >= 1 &&
+             data.paymentMethod.size() <= 32 &&
+             data.totalRepaid is int &&
+             data.totalRepaid >= 0 &&
+             data.status is string &&
+             data.status.size() >= 1 &&
+             data.status.size() <= 32 &&
+             (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+             data.settledOnExit is bool &&
+             data.hasDocumentScan is bool &&
+             (!('scanKey' in data) || (data.scanKey is string && data.scanKey.size() <= 80)) &&
+             isValidAuthorizedEmails(data.authorizedEmails);
+    }
+
+    function isValidLoanRepayment(data) {
+      return data.roomId is int &&
+             data.roomId > 0 &&
+             data.loanId is int &&
+             data.loanId > 0 &&
+             data.memberId is int &&
+             data.memberId > 0 &&
+             data.amount is int &&
+             data.amount >= 0 &&
+             data.repaymentDateMillis is int &&
+             data.paymentMethod is string &&
+             data.paymentMethod.size() >= 1 &&
+             data.paymentMethod.size() <= 32 &&
+             (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+             data.forYearMonth is string &&
+             data.forYearMonth.size() <= 16 &&
+             isValidAuthorizedEmails(data.authorizedEmails);
+    }
+
+    function isValidTransaction(data) {
+      return data.roomId is int &&
+             data.roomId > 0 &&
+             data.type is string &&
+             data.type.size() >= 1 &&
+             data.type.size() <= 48 &&
+             data.amount is int &&
+             data.dateMillis is int &&
+             (!('memberId' in data) || data.memberId is int) &&
+             data.paymentMethod is string &&
+             data.paymentMethod.size() >= 1 &&
+             data.paymentMethod.size() <= 32 &&
+             data.description is string &&
+             data.description.size() <= 500 &&
+             (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500)) &&
+             (!('referenceId' in data) || data.referenceId is int) &&
+             (!('linkedContributionIds' in data) || (data.linkedContributionIds is string && data.linkedContributionIds.size() <= 1000)) &&
+             isValidAuthorizedEmails(data.authorizedEmails);
+    }
+
+    function isValidScan(data) {
+      return data.scanKey is string &&
+             data.scanKey.size() >= 1 &&
+             data.scanKey.size() <= 80 &&
+             data.entityType in ['member', 'loan'] &&
+             data.entityId is int &&
+             data.entityId > 0 &&
+             data.fileName is string &&
+             data.fileName.size() >= 1 &&
+             data.fileName.size() <= 160 &&
+             data.jpegBase64 is string &&
+             data.jpegBase64.size() >= 1 &&
+             data.jpegBase64.size() <= 750000 &&
+             data.byteSize is int &&
+             data.byteSize > 0 &&
+             data.byteSize <= 550000 &&
+             isValidAuthorizedEmails(data.authorizedEmails);
+    }
+
+    match /funds/{fundId} {
+      allow get: if isValidId(fundId) && fundId == 'main_committee' && isAuthorizedAdmin();
+      allow list: if canListFundDoc();
+
+      allow create: if isSuperAdmin() &&
+                       isMigrationApproved() &&
+                       isValidId(fundId) &&
+                       fundId == 'main_committee' &&
+                       incoming().keys().hasAll(['name', 'superAdminEmail', 'authorizedEmails', 'localSeedCompleted', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'superAdminEmail', 'authorizedEmails', 'localSeedCompleted', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                       hasValidAuditTimestampsForCreate(incoming()) &&
+                       isValidFundMetadata(incoming());
+
+      allow update: if isAuthorizedAdmin() &&
+                       isMigrationApproved() &&
+                       isValidId(fundId) &&
+                       fundId == 'main_committee' &&
+                       incoming().superAdminEmail == existing().superAdminEmail &&
+                       hasValidAuditTimestampsForUpdate(incoming()) &&
+                       isValidFundMetadata(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'authorizedEmails', 'localSeedCompleted', 'updatedByEmail', 'updatedAt']) &&
+                       (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails', 'localSeedCompleted']));
+
+      allow delete: if isSuperAdmin() && isValidId(fundId) && fundId == 'main_committee';
+
+      match /meta/{metaId} {
+        allow get: if isValidId(fundId) && fundId == 'main_committee' && isValidId(metaId) && isAuthorizedAdmin();
+        allow list: if fundId == 'main_committee' && canListFundDoc();
+
+        allow create: if (metaId == 'migration_state' &&
+                          isSuperAdmin() &&
+                          fundId == 'main_committee' &&
+                          incoming().keys().hasAll(['migrationApproved', 'approvedByEmail', 'approvalSource', 'expectedSuperAdminEmail', 'schemaVersion', 'reconciledAtMillis', 'createdAt', 'updatedAt']) &&
+                          incoming().keys().hasOnly(['migrationApproved', 'approvedByEmail', 'approvalSource', 'expectedSuperAdminEmail', 'schemaVersion', 'reconciledAtMillis', 'createdAt', 'updatedAt']) &&
+                          incoming().createdAt is timestamp &&
+                          incoming().createdAt <= request.time &&
+                          incoming().updatedAt is timestamp &&
+                          incoming().updatedAt <= request.time &&
+                          isValidMigrationState(incoming())) ||
+                         (metaId == 'treasury' &&
+                          isAuthorizedAdmin() &&
+                          isMigrationApproved() &&
+                          fundId == 'main_committee' &&
+                          incoming().keys().hasAll(['cashBalance', 'bankBalance', 'initialized', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                          incoming().keys().hasOnly(['cashBalance', 'bankBalance', 'initialized', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                          hasValidAuditTimestampsForCreate(incoming()) &&
+                          isValidTreasury(incoming()) &&
+                          hasTrustedAuthorizedEmails(fundId, incoming().authorizedEmails));
+
+        allow update: if (metaId == 'migration_state' &&
+                          isSuperAdmin() &&
+                          fundId == 'main_committee' &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().updatedAt is timestamp &&
+                          incoming().updatedAt <= request.time &&
+                          isValidMigrationState(incoming()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['migrationApproved', 'approvedByEmail', 'approvalSource', 'expectedSuperAdminEmail', 'schemaVersion', 'reconciledAtMillis', 'updatedAt'])) ||
+                         (metaId == 'treasury' &&
+                          isAuthorizedAdmin() &&
+                          isMigrationApproved() &&
+                          fundId == 'main_committee' &&
+                          hasValidAuditTimestampsForUpdate(incoming()) &&
+                          isValidTreasury(incoming()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['cashBalance', 'bankBalance', 'initialized', 'authorizedEmails', 'updatedByEmail', 'updatedAt']) &&
+                          (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails'])));
+
+        allow delete: if isSuperAdmin() && fundId == 'main_committee' && (metaId == 'treasury' || metaId == 'migration_state');
+      }
+
+      match /members/{memberId} {
+        allow get: if isValidId(fundId) && fundId == 'main_committee' && isValidId(memberId) && isAuthorizedAdmin();
+        allow list: if fundId == 'main_committee' && canListFundDoc();
+
+        allow create: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(memberId) &&
+                         incoming().keys().hasAll(['roomId', 'fullName', 'phoneNumber', 'joiningDateMillis', 'monthlyContribution', 'active', 'hasDocumentScan', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'fullName', 'phoneNumber', 'cnic', 'joiningDateMillis', 'monthlyContribution', 'active', 'hasDocumentScan', 'scanKey', 'remarks', 'exitDateMillis', 'dueFromMonth', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         hasValidAuditTimestampsForCreate(incoming()) &&
+                         isValidMember(incoming()) &&
+                         hasTrustedAuthorizedEmails(fundId, incoming().authorizedEmails);
+
+        allow update: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(memberId) &&
+                         incoming().roomId == existing().roomId &&
+                         hasValidAuditTimestampsForUpdate(incoming()) &&
+                         isValidMember(incoming()) &&
+                         incoming().keys().hasOnly(['roomId', 'fullName', 'phoneNumber', 'cnic', 'joiningDateMillis', 'monthlyContribution', 'active', 'hasDocumentScan', 'scanKey', 'remarks', 'exitDateMillis', 'dueFromMonth', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails']));
+
+        allow delete: if isAuthorizedAdmin() && isMigrationApproved() && fundId == 'main_committee' && isValidId(memberId);
+      }
+
+      match /contribution_rates/{rateId} {
+        allow get: if isValidId(fundId) && fundId == 'main_committee' && isValidId(rateId) && isAuthorizedAdmin();
+        allow list: if fundId == 'main_committee' && canListFundDoc();
+
+        allow create: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(rateId) &&
+                         incoming().keys().hasAll(['roomId', 'effectiveFromMonth', 'amount', 'rateCreatedAtMillis', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'effectiveFromMonth', 'amount', 'rateCreatedAtMillis', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         hasValidAuditTimestampsForCreate(incoming()) &&
+                         isValidContributionRate(incoming()) &&
+                         hasTrustedAuthorizedEmails(fundId, incoming().authorizedEmails);
+
+        allow update: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(rateId) &&
+                         incoming().roomId == existing().roomId &&
+                         hasValidAuditTimestampsForUpdate(incoming()) &&
+                         isValidContributionRate(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['effectiveFromMonth', 'amount', 'rateCreatedAtMillis', 'authorizedEmails', 'updatedByEmail', 'updatedAt']) &&
+                         (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails']));
+
+        allow delete: if isAuthorizedAdmin() && isMigrationApproved() && fundId == 'main_committee' && isValidId(rateId);
+      }
+
+      match /contributions/{contributionId} {
+        allow get: if isValidId(fundId) && fundId == 'main_committee' && isValidId(contributionId) && isAuthorizedAdmin();
+        allow list: if fundId == 'main_committee' && canListFundDoc();
+
+        allow create: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(contributionId) &&
+                         incoming().keys().hasAll(['roomId', 'memberId', 'yearMonth', 'amountDue', 'amountPaid', 'paymentMethod', 'status', 'settled', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'memberId', 'yearMonth', 'amountDue', 'amountPaid', 'paymentDateMillis', 'paymentMethod', 'status', 'remarks', 'settled', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         hasValidAuditTimestampsForCreate(incoming()) &&
+                         isValidContribution(incoming()) &&
+                         hasTrustedAuthorizedEmails(fundId, incoming().authorizedEmails);
+
+        allow update: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(contributionId) &&
+                         incoming().roomId == existing().roomId &&
+                         hasValidAuditTimestampsForUpdate(incoming()) &&
+                         isValidContribution(incoming()) &&
+                         incoming().keys().hasOnly(['roomId', 'memberId', 'yearMonth', 'amountDue', 'amountPaid', 'paymentDateMillis', 'paymentMethod', 'status', 'remarks', 'settled', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails']));
+
+        allow delete: if isAuthorizedAdmin() && isMigrationApproved() && fundId == 'main_committee' && isValidId(contributionId);
+      }
+
+      match /loans/{loanId} {
+        allow get: if isValidId(fundId) && fundId == 'main_committee' && isValidId(loanId) && isAuthorizedAdmin();
+        allow list: if fundId == 'main_committee' && canListFundDoc();
+
+        allow create: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(loanId) &&
+                         incoming().keys().hasAll(['roomId', 'memberId', 'loanAmount', 'loanDateMillis', 'monthlyInstallment', 'repaymentDurationMonths', 'paymentMethod', 'totalRepaid', 'status', 'settledOnExit', 'hasDocumentScan', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'memberId', 'loanAmount', 'loanDateMillis', 'loanReason', 'monthlyInstallment', 'repaymentDurationMonths', 'paymentMethod', 'totalRepaid', 'status', 'remarks', 'settledOnExit', 'hasDocumentScan', 'scanKey', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         hasValidAuditTimestampsForCreate(incoming()) &&
+                         isValidLoan(incoming()) &&
+                         hasTrustedAuthorizedEmails(fundId, incoming().authorizedEmails);
+
+        allow update: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(loanId) &&
+                         incoming().roomId == existing().roomId &&
+                         hasValidAuditTimestampsForUpdate(incoming()) &&
+                         isValidLoan(incoming()) &&
+                         incoming().keys().hasOnly(['roomId', 'memberId', 'loanAmount', 'loanDateMillis', 'loanReason', 'monthlyInstallment', 'repaymentDurationMonths', 'paymentMethod', 'totalRepaid', 'status', 'remarks', 'settledOnExit', 'hasDocumentScan', 'scanKey', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails']));
+
+        allow delete: if isAuthorizedAdmin() && isMigrationApproved() && fundId == 'main_committee' && isValidId(loanId);
+      }
+
+      match /loan_repayments/{repaymentId} {
+        allow get: if isValidId(fundId) && fundId == 'main_committee' && isValidId(repaymentId) && isAuthorizedAdmin();
+        allow list: if fundId == 'main_committee' && canListFundDoc();
+
+        allow create: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(repaymentId) &&
+                         incoming().keys().hasAll(['roomId', 'loanId', 'memberId', 'amount', 'repaymentDateMillis', 'paymentMethod', 'forYearMonth', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'loanId', 'memberId', 'amount', 'repaymentDateMillis', 'paymentMethod', 'remarks', 'forYearMonth', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         hasValidAuditTimestampsForCreate(incoming()) &&
+                         isValidLoanRepayment(incoming()) &&
+                         hasTrustedAuthorizedEmails(fundId, incoming().authorizedEmails);
+
+        allow update: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(repaymentId) &&
+                         incoming().roomId == existing().roomId &&
+                         hasValidAuditTimestampsForUpdate(incoming()) &&
+                         isValidLoanRepayment(incoming()) &&
+                         incoming().keys().hasOnly(['roomId', 'loanId', 'memberId', 'amount', 'repaymentDateMillis', 'paymentMethod', 'remarks', 'forYearMonth', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails']));
+
+        allow delete: if isAuthorizedAdmin() && isMigrationApproved() && fundId == 'main_committee' && isValidId(repaymentId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isValidId(fundId) && fundId == 'main_committee' && isValidId(transactionId) && isAuthorizedAdmin();
+        allow list: if fundId == 'main_committee' && canListFundDoc();
+
+        allow create: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(transactionId) &&
+                         incoming().keys().hasAll(['roomId', 'type', 'amount', 'dateMillis', 'paymentMethod', 'description', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['roomId', 'type', 'amount', 'dateMillis', 'memberId', 'paymentMethod', 'description', 'remarks', 'referenceId', 'linkedContributionIds', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         hasValidAuditTimestampsForCreate(incoming()) &&
+                         isValidTransaction(incoming()) &&
+                         hasTrustedAuthorizedEmails(fundId, incoming().authorizedEmails);
+
+        allow update: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(transactionId) &&
+                         incoming().roomId == existing().roomId &&
+                         hasValidAuditTimestampsForUpdate(incoming()) &&
+                         isValidTransaction(incoming()) &&
+                         incoming().keys().hasOnly(['roomId', 'type', 'amount', 'dateMillis', 'memberId', 'paymentMethod', 'description', 'remarks', 'referenceId', 'linkedContributionIds', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails']));
+
+        allow delete: if isAuthorizedAdmin() && isMigrationApproved() && fundId == 'main_committee' && isValidId(transactionId);
+      }
+
+      match /scans/{scanId} {
+        allow get: if isValidId(fundId) && fundId == 'main_committee' && isValidId(scanId) && isAuthorizedAdmin();
+        allow list: if fundId == 'main_committee' && canListFundDoc();
+
+        allow create: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(scanId) &&
+                         incoming().keys().hasAll(['scanKey', 'entityType', 'entityId', 'fileName', 'jpegBase64', 'byteSize', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['scanKey', 'entityType', 'entityId', 'fileName', 'jpegBase64', 'byteSize', 'authorizedEmails', 'updatedByEmail', 'createdAt', 'updatedAt']) &&
+                         hasValidAuditTimestampsForCreate(incoming()) &&
+                         isValidScan(incoming()) &&
+                         hasTrustedAuthorizedEmails(fundId, incoming().authorizedEmails);
+
+        allow update: if isAuthorizedAdmin() &&
+                         isMigrationApproved() &&
+                         fundId == 'main_committee' &&
+                         isValidId(scanId) &&
+                         incoming().scanKey == existing().scanKey &&
+                         hasValidAuditTimestampsForUpdate(incoming()) &&
+                         isValidScan(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['entityType', 'entityId', 'fileName', 'jpegBase64', 'byteSize', 'authorizedEmails', 'updatedByEmail', 'updatedAt']) &&
+                         (isSuperAdmin() || !incoming().diff(existing()).affectedKeys().hasAny(['authorizedEmails']));
+
+        allow delete: if isAuthorizedAdmin() && isMigrationApproved() && fundId == 'main_committee' && isValidId(scanId);
+      }
+    }
+  }
+}

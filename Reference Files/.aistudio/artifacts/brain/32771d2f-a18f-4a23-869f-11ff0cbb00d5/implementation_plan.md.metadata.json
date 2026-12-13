@@ -1,0 +1,6 @@
+{
+  "summary": "Implementation plan for Amanah Circle — Qarz-e-Hassana. Defines the administrative fintech architecture, local-first Room database with Firebase backup, authentication (Email/Password + PIN unlock), 5-tab navigation, automated financial calculations in PKR, document capture for joining forms, WhatsApp text statement sharing, 10 built-in reports with PDF export, and opening balance wizard.",
+  "updatedAt": "2026-11-20T09:03:27.416060342Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

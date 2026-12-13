@@ -1,0 +1,124 @@
+name: Build & Publish Android APK
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Ensure debug keystore and optional config files exist
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon --console=plain
+
+      - name: Build signed APK (Release via Secrets, Debug fallback)
+        id: build_apk
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Building signed Release APK..."
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+            export KEYSTORE_PATH="$RUNNER_TEMP/upload-keystore.jks"
+            gradle :app:assembleRelease --no-daemon --console=plain
+            APK_SRC="app/build/outputs/apk/release/app-release.apk"
+            APK_OUT="$RUNNER_TEMP/dist/amanah-circle-v${VERSION_NAME}-release.apk"
+            BUILD_KIND="release"
+          else
+            echo "Release signing secrets not configured; falling back to Debug APK..."
+            gradle :app:assembleDebug --no-daemon --console=plain
+            APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+            APK_OUT="$RUNNER_TEMP/dist/amanah-circle-v${VERSION_NAME}-debug.apk"
+            BUILD_KIND="debug"
+          fi
+
+          cp "$APK_SRC" "$APK_OUT"
+          echo "apk_path=$APK_OUT" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$(basename "$APK_OUT")" >> "$GITHUB_OUTPUT"
+          echo "build_kind=$BUILD_KIND" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build_apk.outputs.apk_name }}
+          path: ${{ steps.build_apk.outputs.apk_path }}
+
+      - name: Publish or update GitHub Release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: ${{ steps.build_apk.outputs.apk_path }}
+          VERSION_NAME: ${{ steps.build_apk.outputs.version_name }}
+          BUILD_KIND: ${{ steps.build_apk.outputs.build_kind }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            TITLE="Amanah Circle ${TAG_NAME}"
+            NOTES="Automated ${BUILD_KIND} APK build for ${TAG_NAME} (commit ${SHORT_SHA})."
+            if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+              gh release upload "$TAG_NAME" "$APK_PATH" --clobber
+            else
+              gh release create "$TAG_NAME" "$APK_PATH" \
+                --title "$TITLE" \
+                --notes "$NOTES" \
+                --latest
+            fi
+          else
+            TAG_NAME="latest"
+            TITLE="Amanah Circle v${VERSION_NAME} (${SHORT_SHA})"
+            NOTES="Automated ${BUILD_KIND} APK build from main branch commit ${SHORT_SHA}. Download and install the attached .apk file."
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -f "$TAG_NAME" "$GITHUB_SHA"
+            git push origin "refs/tags/${TAG_NAME}" --force
+
+            if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+              gh release edit "$TAG_NAME" --title "$TITLE" --notes "$NOTES" --latest
+              gh release upload "$TAG_NAME" "$APK_PATH" --clobber
+            else
+              gh release create "$TAG_NAME" "$APK_PATH" \
+                --title "$TITLE" \
+                --notes "$NOTES" \
+                --latest
+            fi
+          fi

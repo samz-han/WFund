@@ -1,0 +1,6 @@
+{
+  "summary": "Implementation plan for Google Sign-In authentication, real-time Firestore multi-device sync (ledger + compressed document scans), super-admin access control (kahnsam34@gmail.com), and optional local quick PIN lock.",
+  "updatedAt": "2026-12-02T15:08:48.624602861Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

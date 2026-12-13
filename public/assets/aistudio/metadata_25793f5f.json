@@ -1,0 +1,6 @@
+{
+  "name": "Amanah Circle",
+  "description": "Administrator financial record management app for Interest-Free Loans and Committee Fund contributions, loans, repayments, and reports",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

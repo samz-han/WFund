@@ -1,0 +1,13 @@
+{
+  "name": "amanah-circle-migration-scripts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Verified backup, dry-run, idempotent migration, and reconciliation CLI for Amanah Circle Welfare Fund Firestore ownership transfer to wfund66@gmail.com",
+  "scripts": {
+    "test": "node --test ./migrate_firestore.test.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.4.0"
+  }
+}

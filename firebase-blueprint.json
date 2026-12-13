@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Google user profile record scoped to the user's own UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "description": "Lowercase verified Google email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Google account display name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on each login."
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "AdminEntry": {
+      "title": "AdminEntry",
+      "description": "Authorized committee co-admin allowlist entry keyed by lowercase Gmail address, managed solely by Super Admin wfund66@gmail.com.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Normalized lowercase Gmail address matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Friendly name for the co-administrator."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Admin role granted by Super Admin."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this co-admin currently has access."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "description": "Must be wfund66@gmail.com."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update."
+        }
+      },
+      "required": ["email", "displayName", "role", "active", "addedByEmail", "createdAt", "updatedAt"]
+    },
+    "FundMetadata": {
+      "title": "FundMetadata",
+      "description": "Root committee fund metadata and bounded authorized email allowlist.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Committee fund display name."
+        },
+        "superAdminEmail": {
+          "type": "string",
+          "description": "Fixed super admin email wfund66@gmail.com."
+        },
+        "authorizedEmails": {
+          "type": "array",
+          "description": "Bounded list (max 25) of lowercase emails authorized to list fund collections."
+        },
+        "localSeedCompleted": {
+          "type": "boolean",
+          "description": "Whether initial local data migration has completed."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "description": "Email of the admin who last updated fund metadata."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on update."
+        }
+      },
+      "required": ["name", "superAdminEmail", "authorizedEmails", "localSeedCompleted", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "MigrationState": {
+      "title": "MigrationState",
+      "description": "Server-enforced migration verification gate under /funds/{fundId}/meta/migration_state writable solely by Super Admin wfund66@gmail.com.",
+      "type": "object",
+      "properties": {
+        "migrationApproved": { "type": "boolean" },
+        "approvedByEmail": { "type": "string" },
+        "approvalSource": { "type": "string" },
+        "expectedSuperAdminEmail": { "type": "string" },
+        "schemaVersion": { "type": "integer" },
+        "reconciledAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["migrationApproved", "approvedByEmail", "approvalSource", "expectedSuperAdminEmail", "schemaVersion", "reconciledAtMillis", "createdAt", "updatedAt"]
+    },
+    "FundTreasury": {
+      "title": "FundTreasury",
+      "description": "Committee cash and bank balances for the fund.",
+      "type": "object",
+      "properties": {
+        "cashBalance": { "type": "integer" },
+        "bankBalance": { "type": "integer" },
+        "initialized": { "type": "boolean" },
+        "authorizedEmails": { "type": "array" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cashBalance", "bankBalance", "initialized", "authorizedEmails", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "FundMember": {
+      "title": "FundMember",
+      "description": "Committee member record synchronized across admin devices.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer" },
+        "fullName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "cnic": { "type": "string" },
+        "joiningDateMillis": { "type": "integer" },
+        "monthlyContribution": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "hasDocumentScan": { "type": "boolean" },
+        "scanKey": { "type": "string" },
+        "remarks": { "type": "string" },
+        "exitDateMillis": { "type": "integer" },
+        "dueFromMonth": { "type": "string" },
+        "authorizedEmails": { "type": "array" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "fullName", "phoneNumber", "joiningDateMillis", "monthlyContribution", "active", "hasDocumentScan", "authorizedEmails", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "FundContributionRate": {
+      "title": "FundContributionRate",
+      "description": "Historical monthly contribution rate rule.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer" },
+        "effectiveFromMonth": { "type": "string" },
+        "amount": { "type": "integer" },
+        "rateCreatedAtMillis": { "type": "integer" },
+        "authorizedEmails": { "type": "array" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "effectiveFromMonth", "amount", "rateCreatedAtMillis", "authorizedEmails", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "FundContribution": {
+      "title": "FundContribution",
+      "description": "Monthly member contribution installment record.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer" },
+        "memberId": { "type": "integer" },
+        "yearMonth": { "type": "string" },
+        "amountDue": { "type": "integer" },
+        "amountPaid": { "type": "integer" },
+        "paymentDateMillis": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "status": { "type": "string" },
+        "remarks": { "type": "string" },
+        "settled": { "type": "boolean" },
+        "authorizedEmails": { "type": "array" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "memberId", "yearMonth", "amountDue", "amountPaid", "paymentMethod", "status", "settled", "authorizedEmails", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "FundLoan": {
+      "title": "FundLoan",
+      "description": "Interest-free loan record.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer" },
+        "memberId": { "type": "integer" },
+        "loanAmount": { "type": "integer" },
+        "loanDateMillis": { "type": "integer" },
+        "loanReason": { "type": "string" },
+        "monthlyInstallment": { "type": "integer" },
+        "repaymentDurationMonths": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "totalRepaid": { "type": "integer" },
+        "status": { "type": "string" },
+        "remarks": { "type": "string" },
+        "settledOnExit": { "type": "boolean" },
+        "hasDocumentScan": { "type": "boolean" },
+        "scanKey": { "type": "string" },
+        "committeeApprovalStatus": { "type": "string" },
+        "approvedByCommittee": { "type": "string" },
+        "authorizedEmails": { "type": "array" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "memberId", "loanAmount", "loanDateMillis", "monthlyInstallment", "repaymentDurationMonths", "paymentMethod", "totalRepaid", "status", "settledOnExit", "hasDocumentScan", "authorizedEmails", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "FundLoanRepayment": {
+      "title": "FundLoanRepayment",
+      "description": "Loan repayment installment record.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer" },
+        "loanId": { "type": "integer" },
+        "memberId": { "type": "integer" },
+        "amount": { "type": "integer" },
+        "repaymentDateMillis": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "remarks": { "type": "string" },
+        "forYearMonth": { "type": "string" },
+        "authorizedEmails": { "type": "array" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "loanId", "memberId", "amount", "repaymentDateMillis", "paymentMethod", "forYearMonth", "authorizedEmails", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "FundTransaction": {
+      "title": "FundTransaction",
+      "description": "General treasury ledger entry.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "integer" },
+        "type": { "type": "string" },
+        "amount": { "type": "integer" },
+        "dateMillis": { "type": "integer" },
+        "memberId": { "type": "integer" },
+        "paymentMethod": { "type": "string" },
+        "description": { "type": "string" },
+        "remarks": { "type": "string" },
+        "referenceId": { "type": "integer" },
+        "linkedContributionIds": { "type": "string" },
+        "createdByEmail": { "type": "string" },
+        "updatedAtMillis": { "type": "integer" },
+        "authorizedEmails": { "type": "array" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "type", "amount", "dateMillis", "paymentMethod", "description", "authorizedEmails", "updatedByEmail", "createdAt", "updatedAt"]
+    },
+    "FundScan": {
+      "title": "FundScan",
+      "description": "Compressed JPEG joining/loan document scan encoded as Base64 for multi-device sync.",
+      "type": "object",
+      "properties": {
+        "scanKey": { "type": "string" },
+        "entityType": { "type": "string", "enum": ["member", "loan"] },
+        "entityId": { "type": "integer" },
+        "fileName": { "type": "string" },
+        "jpegBase64": { "type": "string" },
+        "byteSize": { "type": "integer" },
+        "authorizedEmails": { "type": "array" },
+        "updatedByEmail": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["scanKey", "entityType", "entityId", "fileName", "jpegBase64", "byteSize", "authorizedEmails", "updatedByEmail", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user authenticated profile scoped to request.auth.uid."
+    },
+    "/admins/{emailKey}": {
+      "schema": { "$ref": "#/entities/AdminEntry" },
+      "description": "Co-admin allowlist managed solely by wfund66@gmail.com."
+    },
+    "/funds/{fundId}": {
+      "schema": { "$ref": "#/entities/FundMetadata" },
+      "description": "Committee fund root metadata."
+    },
+    "/funds/{fundId}/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/FundTreasury" },
+      "description": "Fund treasury document (metaId = treasury) and migration gate (metaId = migration_state)."
+    },
+    "/funds/{fundId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/FundMember" },
+      "description": "Committee members collection."
+    },
+    "/funds/{fundId}/contribution_rates/{rateId}": {
+      "schema": { "$ref": "#/entities/FundContributionRate" },
+      "description": "Historical contribution rate schedule."
+    },
+    "/funds/{fundId}/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/FundContribution" },
+      "description": "Monthly member contribution installments."
+    },
+    "/funds/{fundId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/FundLoan" },
+      "description": "Interest-free loans."
+    },
+    "/funds/{fundId}/loan_repayments/{repaymentId}": {
+      "schema": { "$ref": "#/entities/FundLoanRepayment" },
+      "description": "Loan repayment entries."
+    },
+    "/funds/{fundId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/FundTransaction" },
+      "description": "General treasury ledger transactions."
+    },
+    "/funds/{fundId}/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/FundScan" },
+      "description": "Compressed member joining and loan document scans."
+    }
+  }
+}
