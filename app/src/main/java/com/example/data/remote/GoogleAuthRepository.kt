@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
-import com.example.R
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -219,8 +218,15 @@ class GoogleAuthRepository(
         else -> null
     }
 
-    private fun resolveDefaultWebClientId(): String? {
-        return runCatching { appContext.getString(R.string.default_web_client_id) }
+    internal fun resolveDefaultWebClientId(): String? {
+        return runCatching {
+            val resId = appContext.resources.getIdentifier(
+                "default_web_client_id",
+                "string",
+                appContext.packageName
+            )
+            if (resId == 0) null else appContext.getString(resId)
+        }
             .getOrNull()
             ?.trim()
             ?.takeIf { it.isNotEmpty() }

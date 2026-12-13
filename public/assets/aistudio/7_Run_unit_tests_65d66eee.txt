@@ -1,0 +1,74 @@
+﻿2026-12-13T11:09:34.6211461Z ##[group]Run gradle :app:testDebugUnitTest --no-daemon --console=plain
+2026-12-13T11:09:34.6211928Z [36;1mgradle :app:testDebugUnitTest --no-daemon --console=plain[0m
+2026-12-13T11:09:34.6238040Z shell: /usr/bin/bash -e {0}
+2026-12-13T11:09:34.6238293Z env:
+2026-12-13T11:09:34.6238591Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-13T11:09:34.6239029Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64
+2026-12-13T11:09:34.6239394Z   ANDROID_HOME: /usr/local/lib/android/sdk
+2026-12-13T11:09:34.6239684Z   ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+2026-12-13T11:09:34.6240000Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-12-13T11:09:34.6240291Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-12-13T11:09:34.6240574Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-12-13T11:09:34.6240869Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-12-13T11:09:34.6241268Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-12-13T11:09:34.6241710Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-12-13T11:09:34.6242007Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-12-13T11:09:34.6242268Z ##[endgroup]
+2026-12-13T11:09:35.2622786Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-12-13T11:09:36.6611177Z Daemon will be stopped at the end of the build 
+2026-12-13T11:09:38.0612711Z Calculating task graph as no cached configuration is available for tasks: :app:testDebugUnitTest
+2026-12-13T11:09:46.1642744Z > Task :app:preBuild UP-TO-DATE
+2026-12-13T11:09:46.1667861Z > Task :app:generateDebugAssets UP-TO-DATE
+2026-12-13T11:09:46.1697679Z > Task :app:preDebugBuild UP-TO-DATE
+2026-12-13T11:09:46.2618755Z > Task :app:processDebugGoogleServices FROM-CACHE
+2026-12-13T11:09:46.2667933Z > Task :app:generateDebugBuildConfig FROM-CACHE
+2026-12-13T11:09:46.2687928Z > Task :app:generateDebugResources FROM-CACHE
+2026-12-13T11:09:46.2688618Z > Task :app:javaPreCompileDebug FROM-CACHE
+2026-12-13T11:09:46.2689197Z > Task :app:packageDebugResources FROM-CACHE
+2026-12-13T11:09:46.3628530Z > Task :app:mapDebugSourceSetPaths
+2026-12-13T11:09:46.3647800Z > Task :app:createDebugCompatibleScreenManifests
+2026-12-13T11:09:46.3657704Z > Task :app:extractDeepLinksDebug FROM-CACHE
+2026-12-13T11:09:46.9617683Z > Task :app:processDebugNavigationResources FROM-CACHE
+2026-12-13T11:09:47.0612965Z > Task :app:mergeDebugResources FROM-CACHE
+2026-12-13T11:09:47.1611780Z > Task :app:compileDebugNavigationResources FROM-CACHE
+2026-12-13T11:09:47.1612530Z > Task :app:preDebugUnitTestBuild UP-TO-DATE
+2026-12-13T11:09:48.3628106Z > Task :app:parseDebugLocalResources FROM-CACHE
+2026-12-13T11:09:48.3629998Z > Task :app:javaPreCompileDebugUnitTest FROM-CACHE
+2026-12-13T11:09:48.3639988Z > Task :app:generateDebugRFile FROM-CACHE
+2026-12-13T11:09:48.5631238Z > Task :app:checkDebugAarMetadata
+2026-12-13T11:09:48.5637943Z > Task :app:processDebugMainManifest FROM-CACHE
+2026-12-13T11:09:48.5638569Z > Task :app:processDebugManifest FROM-CACHE
+2026-12-13T11:09:48.5639159Z > Task :app:processDebugManifestForPackage FROM-CACHE
+2026-12-13T11:09:48.9615825Z > Task :app:kspDebugKotlin FROM-CACHE
+2026-12-13T11:09:49.0618604Z > Task :app:processDebugResources FROM-CACHE
+2026-12-13T11:09:49.0619537Z > Task :app:mergeDebugAssets
+2026-12-13T11:09:49.3618127Z > Task :app:processDebugUnitTestManifest
+2026-12-13T11:09:49.4628421Z > Task :app:packageDebugUnitTestForUnitTest
+2026-12-13T11:09:49.4629290Z > Task :app:generateDebugUnitTestConfig
+2026-12-13T11:10:10.3651931Z e: file:///home/runner/work/WFund/WFund/app/src/main/java/com/example/data/remote/GoogleAuthRepository.kt:223:60 Unresolved reference 'default_web_client_id'.
+2026-12-13T11:10:10.3680496Z 
+2026-12-13T11:10:10.3737944Z > Task :app:compileDebugKotlin FAILED
+2026-12-13T11:10:10.4635728Z 
+2026-12-13T11:10:10.4639844Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1797160178949.json
+2026-12-13T11:10:10.4645766Z FAILURE: Build failed with an exception.
+2026-12-13T11:10:10.4646136Z 
+2026-12-13T11:10:10.4647068Z [Incubating] Problems report is available at: file:///home/runner/work/WFund/WFund/build/reports/problems/problems-report.html
+2026-12-13T11:10:10.4647886Z 25 actionable tasks: 8 executed, 17 from cache
+2026-12-13T11:10:10.4648347Z Configuration cache entry stored.
+2026-12-13T11:10:10.4648783Z 
+2026-12-13T11:10:10.4649502Z * What went wrong:
+2026-12-13T11:10:10.4650075Z Execution failed for task ':app:compileDebugKotlin'.
+2026-12-13T11:10:10.4651069Z > A failure occurred while executing org.jetbrains.kotlin.compilerRunner.btapi.BuildToolsApiCompilationWork
+2026-12-13T11:10:10.4651990Z    > Kotlin compiler: UNRESOLVED_REFERENCE
+2026-12-13T11:10:10.4652489Z        Kotlin compiler error
+2026-12-13T11:10:10.4653008Z          Unresolved reference 'default_web_client_id'.
+2026-12-13T11:10:10.4654075Z          Location: /home/runner/work/WFund/WFund/app/src/main/java/com/example/data/remote/GoogleAuthRepository.kt line 223
+2026-12-13T11:10:10.4654732Z 
+2026-12-13T11:10:10.4654864Z * Try:
+2026-12-13T11:10:10.4655329Z > Run with --stacktrace option to get the stack trace.
+2026-12-13T11:10:10.4655982Z > Run with --info or --debug option to get more log output.
+2026-12-13T11:10:10.4656736Z > Run with --scan to get full insights from a Build Scan (powered by Develocity).
+2026-12-13T11:10:10.4657600Z > Get more help at https://help.gradle.org.
+2026-12-13T11:10:10.4657912Z 
+2026-12-13T11:10:10.4658099Z BUILD FAILED in 35s
+2026-12-13T11:10:10.7828293Z ##[error]Process completed with exit code 1.

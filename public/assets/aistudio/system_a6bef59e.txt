@@ -1,0 +1,8 @@
+2026-12-13T11:09:05.5040000Z Evaluating build-and-release.if
+2026-12-13T11:09:05.5040000Z Evaluating: success()
+2026-12-13T11:09:05.5040000Z Result: true
+2026-12-13T11:09:05.5070000Z Requested labels: ubuntu-latest
+2026-12-13T11:09:05.5070000Z Job defined at: samz-han/WFund/.github/workflows/build-release-apk.yml@refs/heads/main
+2026-12-13T11:09:05.5070000Z Waiting for a runner to pick up this job...
+2026-12-13T11:09:05.5060000Z Job is waiting for a hosted runner to come online.
+2026-12-13T11:09:05.5060000Z Job is about to start running on the hosted runner: GitHub Actions 1000000012

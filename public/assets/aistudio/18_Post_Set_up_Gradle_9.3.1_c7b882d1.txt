@@ -1,0 +1,13 @@
+﻿2026-12-13T11:10:10.7971604Z Post job cleanup.
+2026-12-13T11:10:10.9930687Z In post-action step
+2026-12-13T11:10:10.9943891Z ##[group]Stopping Gradle daemons
+2026-12-13T11:10:10.9945111Z Stopping Gradle daemons for /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-9.3.1
+2026-12-13T11:10:10.9963134Z [command]/home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-9.3.1/bin/gradle --stop
+2026-12-13T11:10:11.5913579Z No Gradle daemons are running.
+2026-12-13T11:10:11.6031923Z ##[endgroup]
+2026-12-13T11:10:11.6032745Z Not performing cache-cleanup due to build failure
+2026-12-13T11:10:11.6033439Z ##[group]Caching Gradle state
+2026-12-13T11:10:11.6041171Z Cache hit occurred on the cache key gradle-home-v1|Linux-X64|build-and-release[29938f70b8e48d9b5332a8b6f694d43b]-b9ce6708e764691486e314920b44fab20a3747b8, not saving cache.
+2026-12-13T11:10:11.6042412Z ##[endgroup]
+2026-12-13T11:10:11.6047147Z Generating Job Summary
+2026-12-13T11:10:11.6057369Z Completed post-action step

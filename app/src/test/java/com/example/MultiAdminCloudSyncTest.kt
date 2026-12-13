@@ -27,6 +27,7 @@ import com.example.data.remote.CloudAuthState
 import com.example.data.remote.CloudSyncStatus
 import com.example.data.remote.FirestoreConstants
 import com.example.data.remote.FirestoreMappers
+import com.example.data.remote.GoogleAuthRepository
 import com.example.data.remote.MigrationSafetyGate
 import com.example.data.remote.MigrationStateFs
 import com.example.ui.viewmodel.AmanahViewModel
@@ -565,5 +566,25 @@ class MultiAdminCloudSyncTest {
             composeRule.waitForIdle()
             assertTrue(composeRule.onAllNodesWithTag("migration_gate_review_btn").fetchSemanticsNodes().isEmpty())
         }
+    }
+
+    @Test
+    fun googleAuthRepositoryResolvesDefaultWebClientIdDynamically() {
+        val repo = GoogleAuthRepository(app, auth = null, firestore = null)
+        val resId = app.resources.getIdentifier("default_web_client_id", "string", app.packageName)
+        val resolved = repo.resolveDefaultWebClientId()
+        if (resId != 0) {
+            assertEquals(app.getString(resId).trim(), resolved)
+        } else {
+            assertNull(resolved)
+        }
+
+        // Missing package resource resolves safely to null rather than crashing or failing build
+        val missingPkgContext = object : android.content.ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getPackageName(): String = "com.example.missing.resources"
+        }
+        val missingRepo = GoogleAuthRepository(missingPkgContext, auth = null, firestore = null)
+        assertNull(missingRepo.resolveDefaultWebClientId())
     }
 }
